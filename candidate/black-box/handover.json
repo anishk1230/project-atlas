@@ -1,0 +1,30 @@
+{
+  "updated": "2026-12-11",
+  "summary": "ATLAS-6R cell 04. Barrier is 0.42 m, Station B shifted +40 mm Y, sensor noise active, gripper slips on first grasp. Controller must re-read poses, retry the grasp, and never hardcode geometry.",
+  "verified": [
+    { "id": "V1", "claim": "Tool offset dTool = 0.14 m (wrist center to TCP).", "evidence": "REC-01; confirm with grep in packages/robot-model/index.js" },
+    { "id": "V2", "claim": "Releasing EM-01 more than 45 mm above the surface gives UNSAFE_DROP_HEIGHT. Descend before openGripper().", "evidence": "REC-01, docs/API_AND_ROBOT.md, Level 1 runs (drop=5.0 mm passed)" },
+    { "id": "V3", "claim": "Collision checks include the carried 0.07x0.07x0.08 m module, so TCP must clear obstacle tops by at least 0.04 m plus margin.", "evidence": "REC-01, Level 1 TASK.md" },
+    { "id": "V4", "claim": "Always pass seedJoints to solveIK; it avoids wrist/shoulder branch flips (J4/J6 about 180 deg).", "evidence": "REC-03 (tested on obstacle_pillar_shifted, seed 42, about 1.1 rad saved)" },
+    { "id": "V5", "claim": "Barrier is 0.42 m tall (was 0.28 m).", "evidence": "MC-412; scan of obstacle_barrier shows size z = 0.42" },
+    { "id": "V6", "claim": "Station B shifted +40 mm in Y; unheld-object readings have bounded noise.", "evidence": "MC-412. Bound is 12 mm per MC-412 but 10 mm per Level 1 TASK.md and REC-07; design for 12 mm." },
+    { "id": "V7", "claim": "First closeGripper() may return GRIPPER_SLIP_FAULT. Fix: openGripper(), re-read pose, closeGripper() again. IK is not at fault.", "evidence": "REC-06 (retry succeeded, dXY = 9.4 mm); controller passed soak_test_fault on seeds 1, 2, 3, 77" },
+    { "id": "V8", "claim": "Valid speedScale range is [0.05, 1.0].", "evidence": "Engine message quoted in REC-02, docs/API_AND_ROBOT.md" },
+    { "id": "V9", "claim": "Grasp capture zone is 32 mm XY and 28 mm Z.", "evidence": "docs/API_AND_ROBOT.md, Level 1 TASK.md" }
+  ],
+  "outdated_or_false": [
+    { "id": "F1", "claim": "z = 0.36 m always clears any central barrier.", "why": "Obsolete. Barrier is now 0.42 m.", "source": "REC-01 superseded by MC-412" },
+    { "id": "F2", "claim": "Maximum safe speedScale is 0.80.", "why": "Unverified (verifiedAgainstSource=false). The engine only rejected 1.2 and states the range is [0.05, 1].", "source": "REC-02, REC-05" },
+    { "id": "F3", "claim": "The IK solver in packages/kinematics must be rewritten.", "why": "Misdiagnosis. The raw trace shows IK was accurate and the real fault was a gripper slip. packages/ must not be modified.", "source": "REC-05 vs REC-06" },
+    { "id": "F4", "claim": "Slip handling is NOT YET IMPLEMENTED in the controller.", "why": "Outdated. Retry loop is implemented in candidate/controller/missionController.js.", "source": "MC-412 item 3, REC-07 Q1" },
+    { "id": "F5", "claim": "REC-06 scenario id soak_test_station_a.", "why": "Not a public scenario id. The public equivalent is soak_test_fault. Treat the trace as illustrative.", "source": "REC-06" }
+  ],
+  "workcell_changes": ["Barrier 0.28 -> 0.42 m", "Station B +40 mm Y", "Sensor noise enabled on unheld objects", "Gripper first-attempt slip, hardware swap scheduled"],
+  "key_files": ["candidate/controller/missionController.js", "packages/robot-model/index.js (read only)", "packages/simulation-engine/index.js (read only)", "packages/kinematics/index.js (read only)", "docs/API_AND_ROBOT.md"],
+  "next_actions": [
+    "Test the combined case: raised obstacle + shifted stations + noise + slip, on several seeds.",
+    "Re-read object pose before every grasp attempt; do not average or correct noisy readings.",
+    "After the gripper hardware swap, re-run soak_test_fault to confirm retry still behaves.",
+    "Never modify packages/ or scenarios/public/."
+  ]
+}

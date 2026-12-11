@@ -41,6 +41,8 @@ const ok = (r, label) => {
   return r.data;
 };
 
+const HOP = 0.18; // vertical approach / lift / carry offset (was 0.18)
+
 export async function runMission(tools, context = {}) {
   const env = ok(tools.scanEnvironment(), 'scan');
   const objectId = env.objects[0].id;
@@ -116,11 +118,11 @@ export async function runMission(tools, context = {}) {
   }
 
   function travel(goalPos, yaw) {
-    for (const q of planTo(goalPos, yaw)) ok(tools.moveJoints(q, { speedScale: 0.7 }), 'moveJoints');
+    for (const q of planTo(goalPos, yaw)) ok(tools.moveJoints(q, { speedScale: 1.0 }), 'moveJoints');
   }
 
   const line = (pos, yaw) =>
-    ok(tools.moveToPose({ position: pos, yaw }, { mode: 'linear', speedScale: 0.5 }), 'linear');
+    ok(tools.moveToPose({ position: pos, yaw }, { mode: 'linear', speedScale: 1.0 }), 'linear');
 
   // ---------- PICK (with retry) ----------
   let held = false;
@@ -128,7 +130,7 @@ export async function runMission(tools, context = {}) {
     const obj = ok(tools.getObjectPose(objectId), 'objectPose'); // re-read each attempt
     const [ox, oy, oz] = obj.position;
     const yaw = obj.yaw ?? 0;
-    travel([ox, oy, oz + 0.18], yaw);
+    travel([ox, oy, oz + HOP], yaw);
     line([ox, oy, oz], yaw);
 
     const c = tools.closeGripper();
@@ -136,7 +138,7 @@ export async function runMission(tools, context = {}) {
     held = c.ok && g.holdingObjectId === objectId;
     if (!held) {
       tools.openGripper();
-      line([ox, oy, oz + 0.18], yaw); // back up before retrying
+      line([ox, oy, oz + HOP], yaw); // back up before retrying
     }
   }
   if (!held) throw new Error('could not grasp');
@@ -145,9 +147,9 @@ export async function runMission(tools, context = {}) {
   const [dx, dy, dz] = env.destination.position; // dz = module CENTER height when resting
   const dyaw = 0;
   const placeZ = dz + 0.005; // module bottom ~5 mm above the platform
-  const carryZ = placeZ + 0.18;
+  const carryZ = placeZ + HOP;
   const here = ok(tools.getObjectPose(objectId), 'objectPose').position;
-  line([here[0], here[1], here[2] + 0.18], dyaw); // lift straight up
+  line([here[0], here[1], here[2] + HOP], dyaw); // lift straight up
   travel([dx, dy, carryZ], dyaw);
 
   // ---------- PLACE ----------
@@ -155,7 +157,7 @@ export async function runMission(tools, context = {}) {
   ok(tools.openGripper(), 'open');
   line([dx, dy, carryZ], dyaw); // retreat up
 
-  return { controller: 'v2', missionStatus: tools.getMissionStatus().data };
+  return { controller: 'v3', missionStatus: tools.getMissionStatus().data };
 }
 
 export default runMission;
